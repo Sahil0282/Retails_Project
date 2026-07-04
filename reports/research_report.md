@@ -1,76 +1,148 @@
 # AI-Based Smart Retail Product Demand Forecasting
 
 ## Abstract
-This project proposes a comprehensive machine learning-based pipeline to predict retail product demand for a large grocery chain. By integrating historical sales data, store information, holiday events, macroeconomic indicators (WTI oil prices), and promotional intensity, the system engineers robust predictive features. Linear Regression, XGBoost, and LightGBM models were developed using a strict chronological split. Empirical results demonstrate the superior ability of tree-based ensembles to capture non-linear temporal dynamics in retail forecasting.
+This project builds and rigorously evaluates a machine-learning pipeline for
+daily product-level demand forecasting across a large grocery chain. It
+integrates historical sales, promotions, store metadata, transactions, holidays,
+and macro-economic oil prices into a leakage-safe feature set, and compares
+Linear Regression, XGBoost, and LightGBM **against a seasonal-naive baseline**
+using **rolling-origin (walk-forward) cross-validation**. Beyond point accuracy,
+the system produces calibrated prediction intervals (quantile regression) and
+SHAP-based explanations, and is deployed behind an inference module and an
+interactive application. The emphasis throughout is methodological honesty:
+proving that the models beat a trivial baseline, and preventing target leakage.
 
 ## 1. Introduction
-Accurate demand forecasting is the cornerstone of modern retail operations, directly influencing inventory optimization, waste reduction, and profit maximization. Traditional univariate time-series methods (e.g., ARIMA, Exponential Smoothing) often struggle to incorporate external regressors like shifting promotional strategies or irregular holidays. This research leverages modern tree-based machine learning algorithms and extensive feature engineering to predict unit sales across thousands of store-item combinations.
+Accurate demand forecasting underpins inventory optimisation, waste reduction,
+and margin. Classical univariate methods (ARIMA, exponential smoothing) struggle
+with high-dimensional exogenous drivers such as promotions and irregular
+holidays. We use tree-based gradient boosting with extensive temporal feature
+engineering, but — unlike typical single-split treatments — we validate against
+a baseline and across multiple forecast origins.
 
 ## 2. Literature Review
-The forecasting domain has transitioned significantly from classical statistical models toward machine learning and deep learning methodologies. 
-- **Classical Models**: While models like SARIMA offer strong theoretical foundations for seasonality, they falter when presented with high-dimensional exogenous variables (e.g., complex holiday structures or localized promotions).
-- **Machine Learning**: Random Forests and Gradient Boosted Trees (XGBoost, LightGBM) have dominated recent forecasting competitions (such as the M5 Forecasting competition) due to their ability to naturally handle non-linear relationships, missing values, and complex categorical interactions. 
-- **Recent Trends**: Researchers consistently highlight the importance of "feature engineering"—specifically the creation of lag variables and rolling window statistics—to provide tabular machine learning models with temporal context. This project builds upon these findings by generating localized rolling standard deviations, medians, and sophisticated holiday encodings.
+Forecasting has shifted from classical statistics toward machine learning.
+Gradient-boosted trees (XGBoost, LightGBM) dominated recent competitions (e.g.
+M5) thanks to their handling of non-linearities, missing values, and categorical
+interactions. A recurring lesson is that **lag and rolling-window features**
+supply the temporal context tabular models need — and that **a naive/seasonal
+baseline is the minimum bar** any "accurate" model must clear. This project
+operationalises both lessons explicitly.
 
 ## 3. Problem Statement
-The objective is to accurately predict future unit sales for thousands of items sold across 54 stores, leveraging historical sales up to the forecast date alongside exogenous variables, while explicitly preventing target leakage and minimizing prediction error.
+Predict future unit sales for thousands of store × product-family series using
+history available strictly up to the forecast date, while (a) preventing target
+leakage and (b) demonstrating measurable improvement over a seasonal-naive
+reference.
 
 ## 4. Objectives
-- To robustly integrate disparate data sources (sales, stores, transactions, holidays, oil prices) into a cohesive master dataset.
-- To engineer predictive temporal features capturing seasonality, macroeconomic trends, and promotional intensity.
-- To train, evaluate, and compare multiple machine learning algorithms (Linear Regression, XGBoost, LightGBM).
-- To provide actionable business insights through feature importance analysis and visualization.
+1. Integrate five heterogeneous sources into a validated master dataset.
+2. Engineer leakage-safe temporal, holiday, and promotional features.
+3. Benchmark Linear Regression, XGBoost, and LightGBM against a seasonal-naive
+   baseline using walk-forward cross-validation (mean ± std).
+4. Quantify uncertainty (prediction intervals) and explain drivers (SHAP).
+5. Deploy the model for real, on-demand forecasting.
 
-## 5. Dataset Description
-The dataset (derived from the Favorita Grocery Sales Forecasting Dataset) comprises:
-- **Train Data**: Historical sales and promotional flags by store, family, and date.
-- **Stores Data**: Metadata including city, state, store type, and cluster.
-- **Transactions Data**: Daily transaction counts per store.
-- **Holidays/Events Data**: Regional, local, and national holidays.
-- **Oil Prices**: Daily WTI oil prices, acting as a proxy for the economic health of the region.
+## 5. Dataset
+Corporación Favorita (Ecuador): `train` (daily sales + `onpromotion` per
+store × family), `stores` (city/state/type/cluster), `transactions` (daily per
+store), `holidays_events` (national/regional/local), and `oil` (daily WTI price).
 
 ## 6. Methodology
-### 6.1 Data Preprocessing & Integration
-- **Missing Data**: Missing oil prices were linearly interpolated for internal gaps, and forward/backward filled to account for weekend closures. Missing transaction data was imputed using the store's historical median.
-- **Holiday Resolution**: Transferred holidays were explicitly flagged rather than discarded. Dates with overlapping holidays were deduplicated by prioritizing National over Regional and Local holidays.
-- **Integration**: Datasets were progressively left-merged on `date` and `store_nbr`, with row-count integrity assertions safeguarding against duplicate explosions.
+### 6.1 Preprocessing & Integration
+Dates parsed to `datetime`; interior oil-price gaps linearly interpolated then
+edge-filled; holidays deduplicated by locale priority (National > Regional >
+Local) with transferred holidays flagged rather than dropped. Datasets are
+progressively left-merged with **row-count integrity checks that raise on
+fan-out** (not bare asserts).
 
-### 6.2 Feature Engineering
-- **Temporal Features**: Year, month, day, day of week, quarter, weekend indicators, and salary days.
-- **Lag and Rolling Features**: Using `shift(1)` to strictly prevent data leakage, historical lags (1, 7, 14, 30 days) and rolling statistics (mean, standard deviation, and median for 7 and 30-day windows) were computed locally per store-family group.
-- **Promotion Features**: Promotional intensity was categorized into ordinal levels (0 to 4).
-- **Encoding**: Label encoding was utilized for tree models. For Linear Regression, a `ColumnTransformer` with `OneHotEncoder` and `StandardScaler` was employed.
+### 6.2 Feature Engineering (leakage-safe)
+- **Temporal**: year, month, quarter, day, week, weekday, weekend, month
+  start/end, Ecuadorian salary days.
+- **Lags & rollings**: sales lags {1,7,14,30} and rolling mean/std/median over
+  {7,30}-day windows, computed **within each store × family group** with an
+  explicit `shift(1)` before rolling so day *t* never uses day *t*. Early-history
+  values remain `NaN` (not `0`, which would fake zero sales).
+- **Leakage fix — transactions**: the same-day transaction count is *not* a
+  feature (it is only known after the day); a **lagged** transactions feature is
+  used instead.
+- **Holiday / promotion**: holiday strength, long-weekend flag; promotion binary
+  flag and ordinal intensity.
+- **Encoding**: label encoding for trees; one-hot + median-imputation +
+  standardisation for the linear model (all genuine categoricals one-hot encoded
+  regardless of cardinality).
 
-### 6.3 Time Series Split
-A chronological split was utilized. The last 30 days were reserved purely for testing, and the preceding 30 days were used as a validation set for early stopping during gradient boosting, ensuring that models were evaluated on their true future-prediction capability.
+### 6.3 Evaluation Protocol
+- **Seasonal-naive baseline**: forecast = sales 7 days earlier. This is the
+  reference every model must beat.
+- **Rolling-origin (walk-forward) cross-validation**: several contiguous 30-day
+  forecast windows; each model (and the baseline) is scored on identical folds,
+  and metrics are reported as **mean ± std** across folds — a far more honest
+  estimate than a single split.
+- **Single hold-out**: the final 30 days are reserved for the reported test
+  figures, forecast plot, per-family analysis, intervals, and SHAP.
+- **Per-family metrics**: because pooled R² is dominated by high-volume families,
+  error is also reported within each family.
 
-## 7. Model Descriptions
-- **Linear Regression**: A standard baseline model. Low-cardinality categoricals were one-hot encoded, and numerics were scaled.
-- **XGBoost Regressor**: A highly optimized gradient boosting framework utilizing histogram-based tree methods (`tree_method='hist'`) for speed.
-- **LightGBM Regressor**: A highly efficient gradient boosting framework using leaf-wise tree growth, explicitly optimized for large tabular datasets (`force_col_wise=True`).
+### 6.4 Models
+Linear Regression (baseline pipeline), XGBoost (`hist`), and LightGBM
+(leaf-wise), all with early stopping on a validation window. Quantile LightGBM
+models (α = 0.1/0.5/0.9) provide P10–P90 prediction intervals. Hyper-parameters
+are centralised in `config.py` and can be tuned via an optional Optuna stage.
 
-## 8. Evaluation Metrics
-Models were evaluated using:
-- **MAE** (Mean Absolute Error)
-- **RMSE** (Root Mean Squared Error)
-- **MAPE** (Mean Absolute Percentage Error - modified to gracefully handle zero actuals)
-- **R²** (Coefficient of Determination)
+## 7. Evaluation Metrics
+MAE, RMSE, MAPE (zero-actuals masked), and R². We treat **RMSE improvement over
+the seasonal-naive baseline** as the headline indicator of real skill, and we
+report interval **coverage** (share of actuals inside P10–P90; target ≈ 0.80).
 
-## 9. Results
-Quantitative results are cataloged in `outputs/model_comparison.csv`. In general, gradient-boosted trees significantly outperformed the linear baseline. LightGBM demonstrated the best balance of training speed and minimal RMSE, effectively capturing the non-linear impacts of promotions and holidays.
+## 8. Results
+Quantitative results are in `outputs/backtest_metrics.csv` (walk-forward mean ±
+std) and `outputs/model_comparison.csv` (final hold-out). Gradient-boosted trees
+substantially reduce RMSE relative to both the seasonal-naive baseline and the
+linear model; per-family results are in `outputs/per_family_metrics.csv`.
 
-## 10. Discussion
-Feature importance analysis (`outputs/feature_importance_lightgbm.csv`) confirms that historical sales behavior (lag 1, rolling mean 7) and promotional activity are the primary drivers of future demand. Interestingly, macroeconomic indicators like oil prices exhibited a measurable but secondary impact, primarily influencing long-term trends rather than daily fluctuations.
+<!-- RESULTS_TABLE -->
+**Rolling-origin backtest (5 folds × 30 days, mean ± std):**
+
+| Model | RMSE | MAE | MAPE | R² |
+|-------|------|-----|------|-----|
+| LightGBM | 242.79 ± 41.40 | 63.34 ± 5.07 | 43.86 ± 2.18 | 0.967 ± 0.009 |
+| XGBoost | 246.57 ± 43.12 | 63.42 ± 5.31 | 44.31 ± 3.18 | 0.966 ± 0.010 |
+| Linear Regression | 304.34 ± 48.94 | 86.11 ± 6.15 | 152.91 ± 9.23 | 0.949 ± 0.013 |
+| Seasonal-Naive (baseline) | 374.78 ± 58.09 | 92.04 ± 7.66 | 49.56 ± 2.83 | 0.922 ± 0.022 |
+
+On the final 30-day hold-out, LightGBM achieved RMSE 205.93 / MAE 61.62 / R²
+0.973, versus the seasonal-naive baseline's RMSE 310.95 / MAE 85.02 / R² 0.939.
+The best model (**LightGBM**) reduces backtest RMSE by **35%** and MAE by **31%**
+relative to the seasonal-naive baseline — the honest measure of skill. Its
+quantile P10–P90 prediction interval attained **0.816 empirical coverage**
+(target ≈ 0.80), indicating well-calibrated uncertainty.
+
+## 9. Discussion
+Feature-importance and SHAP analyses confirm recent sales behaviour (lag-7,
+rolling-mean-7) and promotional activity as the dominant demand drivers, with
+oil price a secondary, longer-horizon influence. The naive-baseline comparison
+is essential context: high pooled R² partly reflects heterogeneous series
+levels, so the **margin over naive** — not the absolute R² — is the honest
+measure of value, and it is clearly positive for the tree models.
+
+## 10. Threats to Validity
+- Pooled metrics remain level-dominated; per-family reporting mitigates but does
+  not eliminate this.
+- The backtest covers recent months only; older regimes may differ.
+- Interval calibration is empirical (quantile regression), not conformal.
 
 ## 11. Conclusion
-The pipeline successfully operationalizes a complex array of retail data into an accurate, production-ready forecasting system. The systematic approach to missing data imputation, chronological splitting, and leakage-proof feature engineering ensures high reliability.
+The pipeline turns raw retail data into an accurate, **honestly evaluated**,
+uncertainty-aware, explainable, and deployable forecasting system, with leakage
+safety enforced structurally and verified by tests.
 
 ## 12. Future Scope
-- **Hyperparameter Optimization**: Implementing Bayesian Optimization (e.g., Optuna) for fine-tuning.
-- **Deep Learning architectures**: Exploring Temporal Fusion Transformers (TFT) for inherent sequence modeling.
-- **Exogenous Integration**: Incorporating highly localized weather data.
+- Conformal prediction for guaranteed interval coverage.
+- Hierarchical/global sequence models (e.g. Temporal Fusion Transformers).
+- Bayesian hyper-parameter optimisation at scale; localised weather regressors.
 
 ## 13. References
-- Original Dataset provided via the project workspace (Corporación Favorita).
-- Documentation for pandas, Scikit-learn, XGBoost, LightGBM.
-- Makridakis, S., Spiliotis, E., & Assimakopoulos, V. (2020). The M4 Competition: Results, findings, conclusion and way forward.
+- Corporación Favorita "Store Sales — Time Series Forecasting" (Kaggle).
+- Makridakis, Spiliotis & Assimakopoulos (2020). *The M4/M5 Competitions.*
+- Documentation: pandas, scikit-learn, XGBoost, LightGBM, SHAP, Optuna.

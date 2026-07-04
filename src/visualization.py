@@ -8,6 +8,8 @@ import seaborn as sns
 import os
 import numpy as np
 
+from src.utils import log as _log
+
 # Global style settings for publication quality
 plt.rcParams.update({
     'figure.dpi': 150,
@@ -191,11 +193,4 @@ def run_all_eda(df, logger=None):
     plot_transactions_trend(df, logger)
     plot_correlation_heatmap(df, logger)
     plot_missing_values(df, logger)
-    _log(logger, f"All EDA plots saved to {FIGDIR}/ ✓")
-
-
-def _log(logger, msg):
-    if logger:
-        logger.info(msg)
-    else:
-        print(msg)
+    _log(logger, f"All EDA plots saved to {FIGDIR}/")

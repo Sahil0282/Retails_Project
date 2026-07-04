@@ -1,0 +1,153 @@
+{
+  "created": "2026-07-05T00:35:19",
+  "best_model": "LightGBM",
+  "selection_basis": "lowest mean RMSE across rolling-origin backtest",
+  "backtest_summary": [
+    {
+      "Model": "LightGBM",
+      "n_folds": 5,
+      "MAE_mean": 63.3402,
+      "MAE_std": 5.0674,
+      "MAE": "63.340 \u00b1 5.067",
+      "RMSE_mean": 242.7877,
+      "RMSE_std": 41.4036,
+      "RMSE": "242.788 \u00b1 41.404",
+      "MAPE_mean": 43.8596,
+      "MAPE_std": 2.1846,
+      "MAPE": "43.860 \u00b1 2.185",
+      "R2_mean": 0.9673,
+      "R2_std": 0.0094,
+      "R2": "0.967 \u00b1 0.009"
+    },
+    {
+      "Model": "XGBoost",
+      "n_folds": 5,
+      "MAE_mean": 63.4238,
+      "MAE_std": 5.3132,
+      "MAE": "63.424 \u00b1 5.313",
+      "RMSE_mean": 246.5703,
+      "RMSE_std": 43.115,
+      "RMSE": "246.570 \u00b1 43.115",
+      "MAPE_mean": 44.3065,
+      "MAPE_std": 3.1776,
+      "MAPE": "44.306 \u00b1 3.178",
+      "R2_mean": 0.9663,
+      "R2_std": 0.0099,
+      "R2": "0.966 \u00b1 0.010"
+    },
+    {
+      "Model": "Linear_Regression",
+      "n_folds": 5,
+      "MAE_mean": 86.1142,
+      "MAE_std": 6.1493,
+      "MAE": "86.114 \u00b1 6.149",
+      "RMSE_mean": 304.3428,
+      "RMSE_std": 48.9372,
+      "RMSE": "304.343 \u00b1 48.937",
+      "MAPE_mean": 152.9107,
+      "MAPE_std": 9.2326,
+      "MAPE": "152.911 \u00b1 9.233",
+      "R2_mean": 0.9488,
+      "R2_std": 0.0131,
+      "R2": "0.949 \u00b1 0.013"
+    },
+    {
+      "Model": "Seasonal_Naive",
+      "n_folds": 5,
+      "MAE_mean": 92.0378,
+      "MAE_std": 7.6558,
+      "MAE": "92.038 \u00b1 7.656",
+      "RMSE_mean": 374.7787,
+      "RMSE_std": 58.0948,
+      "RMSE": "374.779 \u00b1 58.095",
+      "MAPE_mean": 49.5619,
+      "MAPE_std": 2.8269,
+      "MAPE": "49.562 \u00b1 2.827",
+      "R2_mean": 0.922,
+      "R2_std": 0.0218,
+      "R2": "0.922 \u00b1 0.022"
+    }
+  ],
+  "single_split_metrics": [
+    {
+      "Model": "Seasonal_Naive",
+      "MAE": 85.0162,
+      "RMSE": 310.9512,
+      "MAPE": 47.3103,
+      "R2": 0.9393
+    },
+    {
+      "Model": "Linear_Regression",
+      "MAE": 79.7647,
+      "RMSE": 237.1825,
+      "MAPE": 147.5785,
+      "R2": 0.9647
+    },
+    {
+      "Model": "XGBoost",
+      "MAE": 60.8121,
+      "RMSE": 206.655,
+      "MAPE": 40.6449,
+      "R2": 0.9732
+    },
+    {
+      "Model": "LightGBM",
+      "MAE": 61.6184,
+      "RMSE": 205.9265,
+      "MAPE": 41.8651,
+      "R2": 0.9734
+    }
+  ],
+  "p10_p90_coverage": 0.816,
+  "feature_columns": [
+    "store_nbr",
+    "family",
+    "onpromotion",
+    "city",
+    "state",
+    "type",
+    "cluster",
+    "dcoilwtico",
+    "holiday_type",
+    "holiday_locale",
+    "holiday_locale_name",
+    "holiday_description",
+    "transferred",
+    "is_transferred_holiday",
+    "year",
+    "month",
+    "quarter",
+    "day",
+    "week",
+    "weekday",
+    "is_weekend",
+    "is_month_start",
+    "is_month_end",
+    "is_salary_day",
+    "is_holiday",
+    "holiday_strength",
+    "is_long_weekend",
+    "promo_flag",
+    "promotion_level",
+    "sales_lag_1",
+    "sales_lag_7",
+    "sales_lag_14",
+    "sales_lag_30",
+    "sales_rolling_mean_7",
+    "sales_rolling_mean_30",
+    "sales_rolling_std_7",
+    "sales_rolling_median_7",
+    "transactions_lag_7",
+    "transactions_rolling_mean_7"
+  ],
+  "quantiles": [
+    0.1,
+    0.5,
+    0.9
+  ],
+  "n_backtest_folds": 5,
+  "test_period": [
+    "2017-07-17",
+    "2017-08-15"
+  ]
+}

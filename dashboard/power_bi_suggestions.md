@@ -1,15 +1,16 @@
 # Power BI Integration Guide
 
-This project explicitly exports all required datasets in CSV format into the `outputs/` directory to enable seamless ingestion into Microsoft Power BI (or Tableau).
+This project exports datasets into the `outputs/` directory for ingestion into Microsoft Power BI (or Tableau). The two large intermediate datasets are written as **Parquet** (much smaller/faster than CSV); Power BI reads Parquet natively (**Get Data > Parquet**). Summary tables and predictions are CSV.
 
 ## Step 1: Load the Datasets
-Open Power BI Desktop and select **Get Data > Text/CSV**. Load the following exported files from the `outputs/` folder:
+Open Power BI Desktop and load the following from the `outputs/` folder:
 
-1. **`master_dataset.csv`**: Contains the complete historical dataset before feature engineering. Useful for basic historical EDA.
-2. **`feature_engineered_dataset.csv`**: Contains all engineered features (rolling means, holiday strength, promo flags). Essential for deep dive analysis into *why* sales happen.
-3. **`forecast.csv`** (or `predictions.csv`): Contains `Date`, `Actual_Sales`, and `Predicted_Sales`. This is the core dataset for visualizing model performance.
-4. **`model_comparison.csv`**: Contains the metrics (MAE, RMSE, MAPE, R2) for all models trained.
-5. **`feature_importance_lightgbm.csv`** (and XGBoost): Contains the ranking of variables that drive sales.
+1. **`master_dataset.parquet`**: The merged historical dataset **before** feature engineering. Useful for basic historical EDA.
+2. **`feature_engineered_dataset.parquet`**: All engineered features (lags, rolling means, holiday strength, promo flags). Essential for deep-dive analysis into *why* sales happen.
+3. **`forecast.csv`** (= `predictions.csv`): `Date`, `store_nbr`, `family`, `Actual_Sales`, `Predicted_Sales`, and the **`Pred_P10` / `Pred_P50` / `Pred_P90`** interval columns. The core dataset for visualizing forecast performance *with uncertainty*.
+4. **`model_comparison.csv`** and **`backtest_metrics.csv`**: Final-split metrics and the walk-forward mean ± std per model (incl. the seasonal-naive baseline).
+5. **`per_family_metrics.csv`**: Error broken down by product family.
+6. **`feature_importance_lightgbm.csv`** (and XGBoost): Ranking of variables that drive sales.
 
 ## Step 2: Establish Relationships (Data Modeling)
 In the Power BI Model View:

@@ -1,149 +1,135 @@
 """
-Model training – chronological split and training for
-Linear Regression (with ColumnTransformer), XGBoost, and LightGBM.
+Model training – feature/target assembly, the chronological split, the
+seasonal-naive baseline, and the three learners
+(Linear Regression, XGBoost, LightGBM).
 """
-import pandas as pd
 import numpy as np
+import pandas as pd
 from sklearn.linear_model import LinearRegression
 from sklearn.compose import ColumnTransformer
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
+from sklearn.impute import SimpleImputer
 from sklearn.pipeline import Pipeline
 import xgboost as xgb
 import lightgbm as lgb
 
+from src.utils import log as _log
+from src.config import (
+    TARGET, NON_FEATURE_COLS, CATEGORICAL_COLS, SEASONAL_LAG,
+    XGB_PARAMS, LGB_PARAMS, EARLY_STOPPING_ROUNDS,
+)
 
-def time_series_split(df, target_col='sales', test_days=30, val_days=30, logger=None):
-    """
-    Chronological split into train / validation / test.
-    Returns X_train, y_train, X_val, y_val, X_test, y_test
-    and also test_dates for forecast plotting.
-    """
+
+# ── Feature/target assembly ──────────────────────────────────────────────
+def feature_columns(df):
+    """Model feature columns = everything except identifiers / target / the
+    leaked contemporaneous columns listed in config.NON_FEATURE_COLS."""
+    return [c for c in df.columns if c not in NON_FEATURE_COLS]
+
+
+def split_xy(df):
+    """Return (X, y) for modelling."""
+    cols = feature_columns(df)
+    return df[cols].copy(), df[TARGET].copy()
+
+
+def time_series_split(df, target_col=TARGET, test_days=30, val_days=30, logger=None):
+    """Chronological train / validation / test split (single reported split)."""
     _log(logger, f"Chronological split: val={val_days}d, test={test_days}d")
-
-    df = df.sort_values('date').reset_index(drop=True)
-    max_date = df['date'].max()
-
+    df = df.sort_values("date").reset_index(drop=True)
+    max_date = df["date"].max()
     test_start = max_date - pd.Timedelta(days=test_days - 1)
     val_start = test_start - pd.Timedelta(days=val_days)
 
-    train = df[df['date'] < val_start].copy()
-    val = df[(df['date'] >= val_start) & (df['date'] < test_start)].copy()
-    test = df[df['date'] >= test_start].copy()
+    train = df[df["date"] < val_start]
+    val = df[(df["date"] >= val_start) & (df["date"] < test_start)]
+    test = df[df["date"] >= test_start]
 
-    # Save test dates for later plotting
-    test_dates = test['date'].values
+    cols = feature_columns(df)
+    out = dict(
+        X_train=train[cols], y_train=train[target_col],
+        X_val=val[cols], y_val=val[target_col],
+        X_test=test[cols], y_test=test[target_col],
+        test_dates=test["date"].values,
+        test_family=test["family"].values,
+        test_store=test["store_nbr"].values,
+    )
+    _log(logger, f"  Train : {train[cols].shape}  ({train['date'].min().date()} → {train['date'].max().date()})")
+    _log(logger, f"  Val   : {val[cols].shape}  ({val['date'].min().date()} → {val['date'].max().date()})")
+    _log(logger, f"  Test  : {test[cols].shape}  ({test['date'].min().date()} → {test['date'].max().date()})")
+    return out
 
-    # Drop non-feature columns
-    cols_to_drop = [c for c in ['date', 'id'] if c in df.columns]
 
-    X_train = train.drop(columns=[target_col] + cols_to_drop)
-    y_train = train[target_col]
+# ── Seasonal-naive baseline (mandatory reference) ────────────────────────
+def seasonal_naive_predict(X):
+    """Forecast = sales from ``SEASONAL_LAG`` days ago (same weekday last week).
 
-    X_val = val.drop(columns=[target_col] + cols_to_drop)
-    y_val = val[target_col]
+    This is the honest reference every ML model must beat. It reads the
+    already-engineered ``sales_lag_{SEASONAL_LAG}`` column; early-history gaps
+    fall back to lag-1, then 0. Predictions are clipped at 0.
+    """
+    col = f"sales_lag_{SEASONAL_LAG}"
+    pred = X[col].to_numpy(dtype="float64", copy=True)
+    if "sales_lag_1" in X.columns:
+        fallback = X["sales_lag_1"].to_numpy(dtype="float64")
+        pred = np.where(np.isnan(pred), fallback, pred)
+    pred = np.nan_to_num(pred, nan=0.0)
+    return np.clip(pred, 0, None)
 
-    X_test = test.drop(columns=[target_col] + cols_to_drop)
-    y_test = test[target_col]
 
-    _log(logger, f"  Train : {X_train.shape}  ({train['date'].min().date()} → {train['date'].max().date()})")
-    _log(logger, f"  Val   : {X_val.shape}  ({val['date'].min().date()} → {val['date'].max().date()})")
-    _log(logger, f"  Test  : {X_test.shape}  ({test['date'].min().date()} → {test['date'].max().date()})")
+# ── Linear Regression (fixed one-hot gate + NaN imputation) ──────────────
+def build_linear_regression(X_columns):
+    """Linear Regression pipeline.
 
-    return X_train, y_train, X_val, y_val, X_test, y_test, test_dates
+    Fix vs. the original: genuine categoricals (family=33, store_nbr=54, …) are
+    ONE-HOT encoded regardless of cardinality instead of being scaled as if the
+    label-encoded integers were magnitudes. Numerics are median-imputed (lag
+    NaNs) then standardised. One-hot output stays sparse to keep memory sane.
+    """
+    cat_cols = [c for c in CATEGORICAL_COLS if c in X_columns]
+    num_cols = [c for c in X_columns if c not in cat_cols]
+
+    numeric = Pipeline([
+        ("impute", SimpleImputer(strategy="median")),
+        ("scale", StandardScaler()),
+    ])
+    preprocessor = ColumnTransformer(
+        transformers=[
+            ("num", numeric, num_cols),
+            ("cat", OneHotEncoder(handle_unknown="ignore", sparse_output=True), cat_cols),
+        ],
+        remainder="drop",
+        sparse_threshold=0.3,
+    )
+    return Pipeline([("preprocessor", preprocessor), ("regressor", LinearRegression())])
 
 
 def train_linear_regression(X_train, y_train, logger=None):
-    """
-    Train Linear Regression using ColumnTransformer:
-      - OneHotEncoder for low-cardinality categoricals
-      - StandardScaler for numeric features
-    """
-    _log(logger, "Training Linear Regression (with ColumnTransformer)...")
-
-    # Identify categorical-like columns (label-encoded ints with low cardinality)
-    cat_cols = [c for c in X_train.columns
-                if X_train[c].nunique() <= 30 and c not in ['year']]
-    num_cols = [c for c in X_train.columns if c not in cat_cols]
-
-    preprocessor = ColumnTransformer(
-        transformers=[
-            ('num', StandardScaler(), num_cols),
-            ('cat', OneHotEncoder(handle_unknown='ignore', sparse_output=False), cat_cols),
-        ],
-        remainder='passthrough',
-    )
-
-    model = Pipeline([
-        ('preprocessor', preprocessor),
-        ('regressor', LinearRegression()),
-    ])
-
+    _log(logger, "Training Linear Regression (one-hot categoricals + imputed numerics)...")
+    model = build_linear_regression(list(X_train.columns))
     model.fit(X_train, y_train)
-    _log(logger, "  Linear Regression trained. ✓")
+    _log(logger, "  Linear Regression trained.")
     return model
 
 
-def train_xgboost(X_train, y_train, X_val, y_val, logger=None):
-    """Train XGBoost with tuned hyperparameters and early stopping."""
+# ── Gradient boosting (NaN-native, early stopping) ───────────────────────
+def train_xgboost(X_train, y_train, X_val, y_val, params=None, logger=None):
     _log(logger, "Training XGBoost Regressor...")
-
-    model = xgb.XGBRegressor(
-        n_estimators=500,
-        learning_rate=0.05,
-        max_depth=7,
-        subsample=0.8,
-        colsample_bytree=0.8,
-        min_child_weight=5,
-        reg_alpha=0.1,
-        reg_lambda=1.0,
-        random_state=42,
-        tree_method='hist',
-        early_stopping_rounds=20,
-    )
-
-    model.fit(
-        X_train, y_train,
-        eval_set=[(X_val, y_val)],
-        verbose=False,
-    )
-
+    params = {**XGB_PARAMS, **(params or {})}
+    model = xgb.XGBRegressor(**params, early_stopping_rounds=EARLY_STOPPING_ROUNDS)
+    model.fit(X_train, y_train, eval_set=[(X_val, y_val)], verbose=False)
     _log(logger, f"  XGBoost trained. Best iteration: {model.best_iteration}")
     return model
 
 
-def train_lightgbm(X_train, y_train, X_val, y_val, logger=None):
-    """Train LightGBM with tuned hyperparameters and early stopping."""
+def train_lightgbm(X_train, y_train, X_val, y_val, params=None, logger=None):
     _log(logger, "Training LightGBM Regressor...")
-
-    model = lgb.LGBMRegressor(
-        n_estimators=500,
-        learning_rate=0.05,
-        max_depth=7,
-        num_leaves=63,
-        subsample=0.8,
-        colsample_bytree=0.8,
-        min_child_samples=20,
-        reg_alpha=0.1,
-        reg_lambda=1.0,
-        random_state=42,
-        force_col_wise=True,
-        verbosity=-1,
-    )
-
-    callbacks = [lgb.early_stopping(stopping_rounds=20, verbose=False)]
+    params = {**LGB_PARAMS, **(params or {})}
+    model = lgb.LGBMRegressor(**params)
     model.fit(
         X_train, y_train,
-        eval_set=[(X_val, y_val)],
-        eval_metric='rmse',
-        callbacks=callbacks,
+        eval_set=[(X_val, y_val)], eval_metric="rmse",
+        callbacks=[lgb.early_stopping(stopping_rounds=EARLY_STOPPING_ROUNDS, verbose=False)],
     )
-
     _log(logger, f"  LightGBM trained. Best iteration: {model.best_iteration_}")
     return model
-
-
-def _log(logger, msg):
-    if logger:
-        logger.info(msg)
-    else:
-        print(msg)
