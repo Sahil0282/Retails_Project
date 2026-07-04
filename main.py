@@ -90,7 +90,10 @@ def main():
     _, backtest_summary = rolling_origin_backtest(feat, logger=logger)
     ml_summary = backtest_summary[backtest_summary["Model"] != "Seasonal_Naive"]
     best_model_name = ml_summary.iloc[0]["Model"]          # best ML by mean RMSE
-    log(logger, f"\n  Best model by backtest RMSE: {best_model_name}")
+    if backtest_summary.iloc[0]["Model"] == "Seasonal_Naive":
+        log(logger, "  WARNING: Seasonal_Naive outperformed every ML model in the "
+                    "backtest — the ML models add no value; investigate before deploying.")
+    log(logger, f"\n  Best ML model by backtest mean RMSE: {best_model_name}")
 
     # ── FINAL SINGLE SPLIT (reported table, forecast plot, deployed model) ─
     log(logger, "\n[6] Final chronological split & training")

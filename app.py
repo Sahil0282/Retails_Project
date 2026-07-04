@@ -87,12 +87,15 @@ def main():
                                  line=dict(color="steelblue", width=2)))
     fig.update_layout(title=f"Store {store} · {family}", xaxis_title="Date",
                       yaxis_title="Unit sales", hovermode="x unified", height=430)
-    st.plotly_chart(fig, use_container_width=True)
+    st.plotly_chart(fig, width="stretch")
 
     c1, c2 = st.columns([3, 2])
     with c1:
         st.subheader("Forecast table")
-        st.dataframe(pred.round(2), use_container_width=True, height=300)
+        show = pred.copy()
+        num_cols = show.select_dtypes("number").columns
+        show[num_cols] = show[num_cols].round(2)   # round numerics only (dates untouched)
+        st.dataframe(show, width="stretch", height=300)
 
     # ── SHAP explanation of one day ──────────────────────────────────────
     with c2:
@@ -109,7 +112,7 @@ def main():
                     marker_color=["#2E86C1" if v >= 0 else "#C0392B" for v in top.shap]))
                 bar.update_layout(height=320, xaxis_title="SHAP impact on predicted units",
                                   yaxis=dict(autorange="reversed"), margin=dict(l=10, r=10, t=10, b=10))
-                st.plotly_chart(bar, use_container_width=True)
+                st.plotly_chart(bar, width="stretch")
                 st.caption(f"Base value: {base:.1f} units. Bars show each feature's push (+/−) on this day.")
             except Exception as e:
                 st.info(f"SHAP explanation unavailable: {e}")
@@ -118,7 +121,7 @@ def main():
 
     # ── Model report ─────────────────────────────────────────────────────
     with st.expander("Model performance (walk-forward backtest)"):
-        st.dataframe(pd.DataFrame(meta.get("backtest_summary", [])), use_container_width=True)
+        st.dataframe(pd.DataFrame(meta.get("backtest_summary", [])), width="stretch")
 
 
 if __name__ == "__main__":

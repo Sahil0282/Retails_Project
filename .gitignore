@@ -63,6 +63,7 @@ outputs/*.log
 outputs/*.csv
 !outputs/model_comparison.csv
 !outputs/backtest_metrics.csv
+!outputs/backtest_folds.csv
 !outputs/per_family_metrics.csv
 !outputs/feature_importance_*.csv
 # (outputs/figures/ is intentionally NOT ignored)

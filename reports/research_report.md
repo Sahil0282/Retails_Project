@@ -131,6 +131,12 @@ measure of value, and it is clearly positive for the tree models.
   not eliminate this.
 - The backtest covers recent months only; older regimes may differ.
 - Interval calibration is empirical (quantile regression), not conformal.
+- **Evaluation horizon**: lag features for each test day use actual sales up to
+  the previous day, so the backtest measures *day-ahead* forecasting skill over
+  each 30-day window — matching a daily re-forecast deployment cadence. A
+  frozen-origin 30-day-ahead forecast (no interim actuals) would be harder, and
+  is what `predict.py` produces for dates beyond the recorded history (lag
+  features become missing and intervals widen accordingly).
 
 ## 11. Conclusion
 The pipeline turns raw retail data into an accurate, **honestly evaluated**,

@@ -9,6 +9,7 @@ import os
 import numpy as np
 
 from src.utils import log as _log
+from src.config import FIG_DIR
 
 # Global style settings for publication quality
 plt.rcParams.update({
@@ -18,7 +19,7 @@ plt.rcParams.update({
 })
 sns.set_theme(style='whitegrid', palette='muted')
 
-FIGDIR = 'outputs/figures'
+FIGDIR = FIG_DIR  # single source of truth in src/config.py
 
 
 def _ensure_dir():

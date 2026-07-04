@@ -80,7 +80,26 @@ class Forecaster:
     # ── helpers ──────────────────────────────────────────────────────────
     def _normalise(self, rows):
         rows = rows.copy()
+        required = {"store_nbr", "family", "date"}
+        missing = required - set(rows.columns)
+        if missing:
+            raise ValueError(f"Input rows missing required column(s): {sorted(missing)}")
+        if len(rows) == 0:
+            raise ValueError("Input rows are empty — nothing to forecast.")
         rows["date"] = pd.to_datetime(rows["date"])
+
+        # Validate keys explicitly: the encoder maps unknown categories to
+        # class 0 as a fallback, which would silently forecast the wrong
+        # family/store. Request keys must be genuinely known.
+        bad_fam = sorted(set(rows["family"]) - set(self.families))
+        if bad_fam:
+            raise ValueError(
+                f"Unknown product family {bad_fam}. Valid families: {self.families}")
+        bad_store = sorted(set(rows["store_nbr"]) - set(self.stores))
+        if bad_store:
+            raise ValueError(
+                f"Unknown store_nbr {bad_store}. Valid stores: {self.stores[0]}–{self.stores[-1]}")
+
         if "onpromotion" not in rows.columns:
             rows["onpromotion"] = 0
         return rows[["store_nbr", "family", "date", "onpromotion"]]
@@ -137,11 +156,16 @@ def _cli():
 
     fc = Forecaster()
     dates = pd.date_range(args.start, args.end, freq="D")
+    if len(dates) == 0:
+        raise SystemExit(f"Empty date range: --start {args.start} is after --end {args.end}.")
     rows = pd.DataFrame({
         "store_nbr": args.store, "family": args.family,
         "date": dates, "onpromotion": args.onpromotion,
     })
-    result = fc.predict(rows)
+    try:
+        result = fc.predict(rows)
+    except ValueError as e:
+        raise SystemExit(f"Error: {e}") from None
     pd.set_option("display.width", 120)
     print(result.to_string(index=False))
 

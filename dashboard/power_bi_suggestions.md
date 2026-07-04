@@ -15,7 +15,7 @@ Open Power BI Desktop and load the following from the `outputs/` folder:
 ## Step 2: Establish Relationships (Data Modeling)
 In the Power BI Model View:
 - Create a primary `DateTable` if you wish to slice by custom financial calendars.
-- Link the `Date` column in `forecast.csv` to the `date` column in `feature_engineered_dataset.csv`.
+- Link the `Date` column in `forecast.csv` to the `date` column in `feature_engineered_dataset.parquet`.
 
 ## Step 3: Suggested Dashboard Pages
 
@@ -38,6 +38,6 @@ In the Power BI Model View:
   - **Line Chart**: Residuals (calculated as `Actual_Sales - Predicted_Sales`) over time to identify if the model systematically over- or under-predicts during certain seasons.
 
 ## Note on Memory
-The `feature_engineered_dataset.csv` can be quite large. If Power BI struggles with performance, use the Power Query Editor to:
+The `feature_engineered_dataset.parquet` can be quite large. If Power BI struggles with performance, use the Power Query Editor to:
 1. Filter out older years (e.g., keep only the last 2 years).
 2. Group by `Date` and `Store` if item-level granularity is not required for high-level reporting.

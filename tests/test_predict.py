@@ -2,6 +2,7 @@
 reconstructs features without leaking the target."""
 import numpy as np
 import pandas as pd
+import pytest
 
 from predict import Forecaster
 
@@ -49,6 +50,30 @@ def test_predict_future_dates_append_path(trained_artifacts):
     out = fc.predict(rows)
     assert len(out) == 3
     assert (out["Predicted_Sales"] >= 0).all()
+
+
+def test_unknown_family_raises_not_silently_mapped(trained_artifacts):
+    """An unknown family must raise, not silently forecast class 0."""
+    fc = _forecaster(trained_artifacts)
+    rows = pd.DataFrame({"store_nbr": [1], "family": ["NOT_A_FAMILY"],
+                         "date": ["2016-03-20"]})
+    with pytest.raises(ValueError, match="Unknown product family"):
+        fc.predict(rows)
+
+
+def test_unknown_store_raises(trained_artifacts):
+    fc = _forecaster(trained_artifacts)
+    rows = pd.DataFrame({"store_nbr": [999], "family": ["GROCERY I"],
+                         "date": ["2016-03-20"]})
+    with pytest.raises(ValueError, match="Unknown store_nbr"):
+        fc.predict(rows)
+
+
+def test_empty_rows_raise(trained_artifacts):
+    fc = _forecaster(trained_artifacts)
+    rows = pd.DataFrame({"store_nbr": [], "family": [], "date": []})
+    with pytest.raises(ValueError, match="empty"):
+        fc.predict(rows)
 
 
 def test_prepare_feature_matrix_has_no_target_column(trained_artifacts):
