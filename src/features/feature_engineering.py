@@ -21,7 +21,6 @@ from src.config import (
 )
 
 
-# ── TEMPORAL ─────────────────────────────────────────────────────────────
 def create_temporal_features(df, logger=None):
     """Extract calendar features from the date column."""
     _log(logger, "Creating temporal features...")
@@ -30,16 +29,14 @@ def create_temporal_features(df, logger=None):
     df["quarter"] = df["date"].dt.quarter
     df["day"] = df["date"].dt.day
     df["week"] = df["date"].dt.isocalendar().week.astype(int)
-    df["weekday"] = df["date"].dt.weekday                    # 0=Mon, 6=Sun
+    df["weekday"] = df["date"].dt.weekday
     df["is_weekend"] = (df["weekday"] >= 5).astype(np.int8)
     df["is_month_start"] = df["date"].dt.is_month_start.astype(np.int8)
     df["is_month_end"] = df["date"].dt.is_month_end.astype(np.int8)
-    # Salary days in Ecuador: 15th and last day of month.
     df["is_salary_day"] = ((df["day"] == 15) | (df["is_month_end"] == 1)).astype(np.int8)
     return df
 
 
-# ── HOLIDAY ──────────────────────────────────────────────────────────────
 def create_holiday_features(df, logger=None):
     """Derive holiday-related features."""
     _log(logger, "Creating holiday features...")
@@ -52,7 +49,6 @@ def create_holiday_features(df, logger=None):
     return df
 
 
-# ── PROMOTION ────────────────────────────────────────────────────────────
 def create_promotion_features(df, logger=None):
     """Create promotion-related features."""
     _log(logger, "Creating promotion features...")
@@ -65,7 +61,6 @@ def create_promotion_features(df, logger=None):
     return df
 
 
-# ── LAG & ROLLING (leakage-safe, group-aware) ────────────────────────────
 def _grouped_rolling(df, shifted_col, window, stat, min_periods):
     """Rolling stat computed WITHIN each store×family group on a pre-shifted
     column, returned aligned to ``df``'s index (never crosses group edges)."""
@@ -73,8 +68,6 @@ def _grouped_rolling(df, shifted_col, window, stat, min_periods):
         window=window, min_periods=min_periods
     )
     out = getattr(r, stat)()
-    # groupby().rolling() yields a MultiIndex (group keys..., original index);
-    # drop the group levels so it realigns to df on the original index.
     return out.reset_index(level=list(range(len(GROUP_KEYS))), drop=True)
 
 
@@ -84,18 +77,15 @@ def create_lag_features(df, logger=None):
     df = df.sort_values(GROUP_KEYS + ["date"]).reset_index(drop=True)
     grp = df.groupby(GROUP_KEYS, sort=False)
 
-    # Sales lags — groupby.shift respects group boundaries.
     for lag in SALES_LAGS:
         df[f"sales_lag_{lag}"] = grp["sales"].shift(lag)
 
-    # Sales rolling stats — shift(1) within group, THEN roll within group.
     df["_s1"] = grp["sales"].shift(1)
     for window in SALES_ROLL_WINDOWS:
         df[f"sales_rolling_mean_{window}"] = _grouped_rolling(df, "_s1", window, "mean", 1)
     df["sales_rolling_std_7"] = _grouped_rolling(df, "_s1", 7, "std", 2)
     df["sales_rolling_median_7"] = _grouped_rolling(df, "_s1", 7, "median", 1)
 
-    # Leakage-safe transactions features (contemporaneous value never used).
     df[f"transactions_lag_{TXN_LAG}"] = grp["transactions"].shift(TXN_LAG)
     df["_t1"] = grp["transactions"].shift(1)
     df[f"transactions_rolling_mean_{TXN_ROLL_WINDOW}"] = _grouped_rolling(
@@ -103,11 +93,9 @@ def create_lag_features(df, logger=None):
     )
 
     df = df.drop(columns=["_s1", "_t1"])
-    # NOTE: NaNs are deliberately preserved (see module docstring).
     return df
 
 
-# ── ENCODING ─────────────────────────────────────────────────────────────
 LABEL_COLS = [
     "family", "city", "state", "type",
     "holiday_type", "holiday_locale",
@@ -160,7 +148,6 @@ def transform_features(df, encoders, logger=None):
     return df
 
 
-# ── ORCHESTRATOR ─────────────────────────────────────────────────────────
 def generate_features(df, logger=None):
     """Run all feature engineering steps in order."""
     df = create_temporal_features(df, logger)

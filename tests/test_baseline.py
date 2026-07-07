@@ -3,7 +3,7 @@ ago, clip negatives, and fall back gracefully when history is missing."""
 import numpy as np
 import pandas as pd
 
-from src.model_training import seasonal_naive_predict
+from src.modeling.model_training import seasonal_naive_predict
 from src.config import SEASONAL_LAG
 
 

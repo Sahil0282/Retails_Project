@@ -4,7 +4,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from predict import Forecaster
+from src.predict import Forecaster
 
 
 def _forecaster(trained_artifacts):
@@ -24,7 +24,6 @@ def test_predict_schema_and_shape(trained_artifacts):
     assert expected_cols.issubset(out.columns)
     assert len(out) == len(rows)
     assert (out["Predicted_Sales"] >= 0).all()
-    # Interval is ordered and brackets the median.
     assert (out["Pred_P10"] <= out["Pred_P90"]).all()
 
 

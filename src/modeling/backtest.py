@@ -14,11 +14,11 @@ from src.utils import log as _log
 from src.config import (
     TARGET, N_SPLITS, FOLD_HORIZON_DAYS, VAL_DAYS, OUTPUT_DIR,
 )
-from src.model_training import (
+from src.modeling.model_training import (
     feature_columns, seasonal_naive_predict,
     train_linear_regression, train_xgboost, train_lightgbm,
 )
-from src.evaluation import compute_metrics
+from src.modeling.evaluation import compute_metrics
 
 
 def _fold_windows(dates, n_splits, horizon, val_days):

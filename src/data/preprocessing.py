@@ -87,7 +87,6 @@ def merge_datasets(train, stores, transactions, holidays_events, oil, logger=Non
 
     master = master.merge(transactions, on=["date", "store_nbr"], how="left")
     _check_rows(len(master), expected_rows, "transactions")
-    # Impute missing daily transactions with the store's historical median.
     store_median_txn = master.groupby("store_nbr")["transactions"].transform("median")
     master["transactions"] = master["transactions"].fillna(store_median_txn).fillna(0)
     _log(logger, f"  + transactions → {master.shape}")

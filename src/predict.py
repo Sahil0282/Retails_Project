@@ -5,8 +5,8 @@ Loads ``models/best_model.pkl`` (+ quantile models + encoders + the pre-feature
 ``master`` history), reconstructs the SAME leakage-safe feature pipeline for the
 requested rows, and returns point forecasts with P10–P90 intervals.
 
-CLI demo:
-    python predict.py --store 1 --family GROCERY\\ I --start 2017-08-01 --end 2017-08-15
+CLI demo (run from the project root):
+    python -m src.predict --store 1 --family GROCERY\\ I --start 2017-08-01 --end 2017-08-15
 """
 from __future__ import annotations
 
@@ -19,8 +19,8 @@ import numpy as np
 import pandas as pd
 
 from src.config import MODEL_DIR, OUTPUT_DIR, QUANTILES
-from src.feature_engineering import transform_features
-from src.intervals import predict_intervals
+from src.features.feature_engineering import transform_features
+from src.modeling.intervals import predict_intervals
 
 KEY = ["store_nbr", "family", "date"]
 
@@ -52,7 +52,6 @@ class Forecaster:
                      "transferred", "is_transferred_holiday"]
         self._date_meta = self.history[date_cols].drop_duplicates("date")
 
-    # ── public API ───────────────────────────────────────────────────────
     def prepare(self, rows: pd.DataFrame):
         """Reconstruct features for the requested rows.
         Returns (meta_df, X) where X is the model-ready feature matrix aligned
@@ -77,7 +76,6 @@ class Forecaster:
             out["Pred_P10"], out["Pred_P50"], out["Pred_P90"] = q[:, 0], q[:, 1], q[:, 2]
         return out.sort_values(["store_nbr", "date"]).reset_index(drop=True)
 
-    # ── helpers ──────────────────────────────────────────────────────────
     def _normalise(self, rows):
         rows = rows.copy()
         required = {"store_nbr", "family", "date"}
@@ -88,9 +86,6 @@ class Forecaster:
             raise ValueError("Input rows are empty — nothing to forecast.")
         rows["date"] = pd.to_datetime(rows["date"])
 
-        # Validate keys explicitly: the encoder maps unknown categories to
-        # class 0 as a fallback, which would silently forecast the wrong
-        # family/store. Request keys must be genuinely known.
         bad_fam = sorted(set(rows["family"]) - set(self.families))
         if bad_fam:
             raise ValueError(
@@ -107,10 +102,18 @@ class Forecaster:
     def _assemble(self, rows):
         """Combine history with the requested rows and flag the targets.
 
+        Only the requested store×family series are taken from history. Lag and
+        rolling features are computed within each store×family group, so other
+        series can never affect them — restricting to the requested series gives
+        identical features while avoiding a full-history feature rebuild (this is
+        the difference between processing ~thousands of rows and ~millions).
+
         Existing (store, family, date) rows are flagged in-place; genuinely new
         (future) rows are appended with the requested onpromotion and NaN sales
         so their lag/rolling features draw only on prior history."""
-        hist = self.history.copy()
+        pairs = rows[["store_nbr", "family"]].drop_duplicates()
+        hist_pairs = pd.MultiIndex.from_frame(self.history[["store_nbr", "family"]])
+        hist = self.history[hist_pairs.isin(pd.MultiIndex.from_frame(pairs))].copy()
         hist["_target"] = False
 
         key_index = pd.MultiIndex.from_frame(rows[KEY])
@@ -127,7 +130,7 @@ class Forecaster:
             future["sales"] = np.nan
             future["transactions"] = np.nan
             if "id" in self.history.columns:
-                future["id"] = np.nan          # identifier, ignored by the model
+                future["id"] = np.nan
             future["holiday_type"] = future["holiday_type"].fillna("Work Day")
             for c in ["holiday_locale", "holiday_locale_name", "holiday_description"]:
                 future[c] = future[c].fillna("None")
@@ -136,7 +139,6 @@ class Forecaster:
             for c in ["transferred", "is_transferred_holiday"]:
                 future[c] = future[c].fillna(0).astype(int)
             future["_target"] = True
-            # Align to history's schema (any unset column → NaN, e.g. `id`).
             hist = pd.concat([hist, future.reindex(columns=hist.columns)], ignore_index=True)
         return hist
 

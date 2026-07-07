@@ -13,8 +13,8 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
-from predict import Forecaster
-from src.explain import explain_row
+from src.predict import Forecaster
+from src.modeling.explain import explain_row
 
 st.set_page_config(page_title="Retail Demand Forecasting", page_icon="🛒", layout="wide")
 
@@ -72,7 +72,6 @@ def main():
     a = actuals[(actuals.store_nbr == store) & (actuals.family == family)]
     pred = pred.merge(a[["date", "sales"]], on="date", how="left").rename(columns={"sales": "Actual"})
 
-    # ── Forecast chart ───────────────────────────────────────────────────
     fig = go.Figure()
     if "Pred_P90" in pred:
         fig.add_trace(go.Scatter(x=pred.date, y=pred.Pred_P90, line=dict(width=0),
@@ -94,10 +93,9 @@ def main():
         st.subheader("Forecast table")
         show = pred.copy()
         num_cols = show.select_dtypes("number").columns
-        show[num_cols] = show[num_cols].round(2)   # round numerics only (dates untouched)
+        show[num_cols] = show[num_cols].round(2)
         st.dataframe(show, width="stretch", height=300)
 
-    # ── SHAP explanation of one day ──────────────────────────────────────
     with c2:
         st.subheader("Why this forecast?")
         if hasattr(fc.best_model, "feature_importances_"):
@@ -119,7 +117,6 @@ def main():
         else:
             st.info("SHAP explanation is available when the deployed model is tree-based.")
 
-    # ── Model report ─────────────────────────────────────────────────────
     with st.expander("Model performance (walk-forward backtest)"):
         st.dataframe(pd.DataFrame(meta.get("backtest_summary", [])), width="stretch")
 

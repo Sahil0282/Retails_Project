@@ -20,7 +20,6 @@ from src.config import (
 )
 
 
-# ── Feature/target assembly ──────────────────────────────────────────────
 def feature_columns(df):
     """Model feature columns = everything except identifiers / target / the
     leaked contemporaneous columns listed in config.NON_FEATURE_COLS."""
@@ -60,14 +59,8 @@ def time_series_split(df, target_col=TARGET, test_days=30, val_days=30, logger=N
     return out
 
 
-# ── Seasonal-naive baseline (mandatory reference) ────────────────────────
 def seasonal_naive_predict(X):
-    """Forecast = sales from ``SEASONAL_LAG`` days ago (same weekday last week).
-
-    This is the honest reference every ML model must beat. It reads the
-    already-engineered ``sales_lag_{SEASONAL_LAG}`` column; early-history gaps
-    fall back to lag-1, then 0. Predictions are clipped at 0.
-    """
+    
     col = f"sales_lag_{SEASONAL_LAG}"
     pred = X[col].to_numpy(dtype="float64", copy=True)
     if "sales_lag_1" in X.columns:
@@ -77,7 +70,6 @@ def seasonal_naive_predict(X):
     return np.clip(pred, 0, None)
 
 
-# ── Linear Regression (fixed one-hot gate + NaN imputation) ──────────────
 def build_linear_regression(X_columns):
     """Linear Regression pipeline.
 
@@ -112,7 +104,6 @@ def train_linear_regression(X_train, y_train, logger=None):
     return model
 
 
-# ── Gradient boosting (NaN-native, early stopping) ───────────────────────
 def train_xgboost(X_train, y_train, X_val, y_val, params=None, logger=None):
     _log(logger, "Training XGBoost Regressor...")
     params = {**XGB_PARAMS, **(params or {})}

@@ -2,7 +2,7 @@
 Visualization module – publication-quality EDA plots saved to outputs/figures/.
 """
 import matplotlib
-matplotlib.use('Agg')  # Non-interactive backend for headless environments
+matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 import seaborn as sns
 import os
@@ -11,7 +11,6 @@ import numpy as np
 from src.utils import log as _log
 from src.config import FIG_DIR
 
-# Global style settings for publication quality
 plt.rcParams.update({
     'figure.dpi': 150,
     'savefig.bbox': 'tight',
@@ -19,7 +18,7 @@ plt.rcParams.update({
 })
 sns.set_theme(style='whitegrid', palette='muted')
 
-FIGDIR = FIG_DIR  # single source of truth in src/config.py
+FIGDIR = FIG_DIR
 
 
 def _ensure_dir():
@@ -31,11 +30,9 @@ def _save(name):
     plt.close()
 
 
-# ──────────────────────────────────────────────────────────────────────
 def plot_sales_distribution(df, logger=None):
     _log(logger, "Plotting: Sales Distribution")
     plt.figure(figsize=(10, 6))
-    # Clip extreme outliers for better visualization
     data = df['sales'][df['sales'] > 0]
     sns.histplot(data, bins=60, kde=True, color='steelblue')
     plt.title('Sales Distribution (Positive Sales)')
@@ -178,7 +175,6 @@ def plot_missing_values(df, logger=None):
     _save('missing_values.png')
 
 
-# ──────────────────────────────────────────────────────────────────────
 def run_all_eda(df, logger=None):
     """Run all EDA plots."""
     _ensure_dir()

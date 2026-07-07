@@ -20,7 +20,6 @@ def log(logger, msg):
         print(msg)
 
 
-# Backwards-compatible alias so existing ``_log(logger, msg)`` call sites work.
 _log = log
 
 
@@ -30,7 +29,7 @@ def setup_logger(name, log_file, level=logging.INFO):
     Prevents duplicate handlers if called multiple times.
     """
     logger = logging.getLogger(name)
-    if logger.handlers:                       # avoid duplicate handlers on re-run
+    if logger.handlers:
         return logger
 
     logger.setLevel(level)
@@ -66,7 +65,6 @@ def reduce_mem_usage(df, logger=None):
 
         c_min, c_max = df[col].min(), df[col].max()
         if pd.isna(c_min) or pd.isna(c_max):
-            # Column has NaNs — keep it float32 so the missing markers survive.
             df[col] = df[col].astype(np.float32)
             continue
 

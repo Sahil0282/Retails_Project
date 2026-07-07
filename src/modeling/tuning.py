@@ -18,8 +18,8 @@ import pandas as pd
 import optuna
 
 from src.config import OUTPUT_DIR, TARGET, VAL_DAYS, RANDOM_STATE, EARLY_STOPPING_ROUNDS
-from src.model_training import feature_columns
-from src.evaluation import compute_metrics
+from src.modeling.model_training import feature_columns
+from src.modeling.evaluation import compute_metrics
 
 
 def _load_split(parquet_path):

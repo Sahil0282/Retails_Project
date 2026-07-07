@@ -52,7 +52,6 @@ def download() -> None:
         )
 
     print(f"Downloading '{COMPETITION}' via kagglehub ...")
-    # kagglehub caches the download and returns the local cache path.
     cache_path = Path(kagglehub.competition_download(COMPETITION))
 
     copied = 0

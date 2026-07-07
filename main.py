@@ -14,29 +14,28 @@ import datetime as dt
 import numpy as np
 import pandas as pd
 
-# Make `src` importable when run from the project root.
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 
 from src import config as C
 from src.utils import setup_logger, reduce_mem_usage, log
-from src.data_loader import load_data, display_basic_info
-from src.preprocessing import (
+from src.data.data_loader import load_data, display_basic_info
+from src.data.preprocessing import (
     convert_dates, handle_missing_oil, preprocess_holidays, merge_datasets,
 )
-from src.feature_engineering import generate_features
-from src.visualization import run_all_eda
-from src.backtest import rolling_origin_backtest
-from src.model_training import (
+from src.features.feature_engineering import generate_features
+from src.visualization.eda import run_all_eda
+from src.modeling.backtest import rolling_origin_backtest
+from src.modeling.model_training import (
     time_series_split, seasonal_naive_predict,
     train_linear_regression, train_xgboost, train_lightgbm, feature_columns,
 )
-from src.evaluation import (
+from src.modeling.evaluation import (
     evaluate_model, create_comparison_table, per_family_metrics,
     plot_feature_importance,
 )
-from src.intervals import train_quantile_models, predict_intervals
-from src.explain import global_summary
-from src.forecasting import plot_forecast_results, plot_residuals, save_artifacts
+from src.modeling.intervals import train_quantile_models, predict_intervals
+from src.modeling.explain import global_summary
+from src.visualization.forecasting import plot_forecast_results, plot_residuals, save_artifacts
 
 
 def main():
@@ -50,14 +49,12 @@ def main():
         log(logger, f"Dataset not found in {C.DATA_DIR}/. Run: python data/download_data.py")
         sys.exit(1)
 
-    # ── LOAD ─────────────────────────────────────────────────────────────
     log(logger, "\n[1] Loading data")
     train, stores, transactions, holidays, oil = load_data(C.DATA_DIR, logger)
     for df, name in zip([train, stores, transactions, holidays, oil],
                         ["Train", "Stores", "Transactions", "Holidays", "Oil"]):
         display_basic_info(df, name, logger)
 
-    # ── CLEAN & MERGE → MASTER (pre-feature-engineering) ─────────────────
     log(logger, "\n[2] Cleaning & integration")
     train, transactions, holidays, oil = convert_dates(
         [train, transactions, holidays, oil], "date", logger)
@@ -68,11 +65,9 @@ def main():
     gc.collect()
 
     master = reduce_mem_usage(master, logger)
-    # master_dataset = merged but NOT yet feature-engineered (as the README claims)
     master.to_parquet(f"{C.OUTPUT_DIR}/master_dataset.parquet", index=False)
     log(logger, f"  Saved {C.OUTPUT_DIR}/master_dataset.parquet {master.shape}")
 
-    # ── FEATURE ENGINEERING → FEATURE dataset (genuinely different) ──────
     log(logger, "\n[3] Feature engineering")
     feat, encoders = generate_features(master, logger)
     del master
@@ -81,21 +76,18 @@ def main():
     feat.to_parquet(f"{C.OUTPUT_DIR}/feature_engineered_dataset.parquet", index=False)
     log(logger, f"  Saved {C.OUTPUT_DIR}/feature_engineered_dataset.parquet {feat.shape}")
 
-    # ── EDA ──────────────────────────────────────────────────────────────
     log(logger, "\n[4] Exploratory data analysis")
     run_all_eda(feat, logger)
 
-    # ── ROLLING-ORIGIN BACKTEST (primary, honest evaluation) ─────────────
     log(logger, "\n[5] Rolling-origin backtest")
     _, backtest_summary = rolling_origin_backtest(feat, logger=logger)
     ml_summary = backtest_summary[backtest_summary["Model"] != "Seasonal_Naive"]
-    best_model_name = ml_summary.iloc[0]["Model"]          # best ML by mean RMSE
+    best_model_name = ml_summary.iloc[0]["Model"]
     if backtest_summary.iloc[0]["Model"] == "Seasonal_Naive":
         log(logger, "  WARNING: Seasonal_Naive outperformed every ML model in the "
                     "backtest — the ML models add no value; investigate before deploying.")
     log(logger, f"\n  Best ML model by backtest mean RMSE: {best_model_name}")
 
-    # ── FINAL SINGLE SPLIT (reported table, forecast plot, deployed model) ─
     log(logger, "\n[6] Final chronological split & training")
     sp = time_series_split(feat, test_days=C.TEST_DAYS, val_days=C.VAL_DAYS, logger=logger)
     Xtr, ytr = sp["X_train"], sp["y_train"]
@@ -125,18 +117,15 @@ def main():
     best_preds = preds[best_model_name]
     best_model = models[best_model_name]
 
-    # ── PER-FAMILY METRICS (pooled R² is misleading on its own) ──────────
     log(logger, "\n[7] Per-family metrics")
     fam_names = encoders["family"].inverse_transform(sp["test_family"].astype(int))
     per_family_metrics(yte, best_preds, fam_names, best_model_name, top_n=10, logger=logger)
 
-    # ── FEATURE IMPORTANCE ───────────────────────────────────────────────
     log(logger, "\n[8] Feature importance")
     feat_names = feature_columns(feat)
     plot_feature_importance(xgbm, feat_names, "XGBoost", logger=logger)
     plot_feature_importance(lgbm, feat_names, "LightGBM", logger=logger)
 
-    # ── PREDICTION INTERVALS (quantile LightGBM) ─────────────────────────
     log(logger, "\n[9] Prediction intervals")
     qmodels = train_quantile_models(Xtr, ytr, Xva, yva, logger=logger)
     q = predict_intervals(qmodels, Xte)
@@ -144,20 +133,17 @@ def main():
     coverage = float(np.mean((yte.values >= p10) & (yte.values <= p90)))
     log(logger, f"  Empirical P10–P90 coverage on test: {coverage:.3f} (target ≈ 0.80)")
 
-    # ── SHAP GLOBAL EXPLANATIONS ─────────────────────────────────────────
     log(logger, "\n[10] SHAP explanations")
     try:
         global_summary(best_model, Xte, logger=logger)
-    except Exception as e:                    # SHAP must never break the pipeline
+    except Exception as e:
         log(logger, f"  SHAP step skipped ({type(e).__name__}: {e})")
 
-    # ── FORECAST & RESIDUAL PLOTS ────────────────────────────────────────
     log(logger, "\n[11] Forecast & residual plots")
     plot_forecast_results(yte.values, best_preds, sp["test_dates"], best_model_name,
                           logger=logger, lower=p10, upper=p90)
     plot_residuals(yte.values, best_preds, best_model_name, logger=logger)
 
-    # ── PERSIST MODELS + METADATA ────────────────────────────────────────
     log(logger, "\n[12] Persisting models & metadata")
     metadata = {
         "created": dt.datetime.now().isoformat(timespec="seconds"),

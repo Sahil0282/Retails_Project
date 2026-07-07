@@ -36,5 +36,5 @@ def predict_intervals(models, X, quantiles=QUANTILES):
     forecasts. Quantiles are sorted row-wise so the band never crosses.
     """
     preds = np.column_stack([np.clip(models[a].predict(X), 0, None) for a in quantiles])
-    preds = np.sort(preds, axis=1)      # enforce P10 ≤ P50 ≤ P90
+    preds = np.sort(preds, axis=1)
     return preds

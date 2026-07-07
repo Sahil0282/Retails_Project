@@ -60,7 +60,7 @@ def synthetic_frames():
 
 @pytest.fixture(scope="session")
 def master_df(synthetic_frames):
-    from src.preprocessing import (
+    from src.data.preprocessing import (
         convert_dates, handle_missing_oil, preprocess_holidays, merge_datasets,
     )
     f = synthetic_frames
@@ -74,7 +74,7 @@ def master_df(synthetic_frames):
 @pytest.fixture(scope="session")
 def feature_bundle(master_df):
     """Return (feature_df, encoders, master_df)."""
-    from src.feature_engineering import generate_features
+    from src.features.feature_engineering import generate_features
     feat, encoders = generate_features(master_df.copy())
     return feat, encoders, master_df
 
@@ -83,8 +83,8 @@ def feature_bundle(master_df):
 def trained_artifacts(tmp_path_factory, feature_bundle):
     """Train tiny models and persist all artefacts to a temp dir; return dir + master path."""
     import joblib, json
-    from src.model_training import time_series_split, train_lightgbm
-    from src.intervals import train_quantile_models
+    from src.modeling.model_training import time_series_split, train_lightgbm
+    from src.modeling.intervals import train_quantile_models
     from src.config import QUANTILES
 
     feat, encoders, master = feature_bundle
